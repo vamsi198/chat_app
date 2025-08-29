@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="grid grid-2">
+  <div class="card">
+    <h3>Conversations</h3>
+    <ul class="list">
+      {% if peers|length == 0 %}
+        <li class="muted">No connections yet. Go to Connect to find users.</li>
+      {% endif %}
+      {% for p in peers %}
+        <li>
+          <div class="inline">
+            <span class="avatar"></span>
+            <div>
+              <div style="font-weight:600">{{ p.name }}</div>
+              <div class="muted" style="font-size:12px">{{ p.email }}</div>
+            </div>
+          </div>
+          <div style="float:right">
+            <a class="btn btn-primary" href="{{ url_for('chat', peer_id=p.id) }}">Open chat</a>
+          </div>
+        </li>
+      {% endfor %}
+    </ul>
+  </div>
+
+  <div class="card">
+    <h3>Incoming requests</h3>
+    <ul class="list">
+      {% if incoming_reqs|length == 0 %}
+        <li class="muted">No pending requests.</li>
+      {% endif %}
+      {% for r in incoming_reqs %}
+        {% set s = sender_map.get(r.id) if sender_map is defined else none %}
+        <li>
+          <div class="inline">
+            <span class="avatar"></span>
+            <div>
+              {% if s %}
+                <div style="font-weight:600">{{ s.name }}</div>
+                <div class="muted" style="font-size:12px">{{ s.email }}</div>
+              {% else %}
+                <div>Request from ID {{ r.sender_id }}</div>
+              {% endif %}
+              <div class="muted" style="font-size:12px">Sent {{ r.created_at.strftime('%Y-%m-%d %H:%M') }}</div>
+            </div>
+          </div>
+          <div style="float:right">
+            <form method="post" action="{{ url_for('respond_request', req_id=r.id) }}" style="display:inline">
+              <input type="hidden" name="action" value="accept"/>
+              <button class="btn btn-success">Accept</button>
+            </form>
+            <form method="post" action="{{ url_for('respond_request', req_id=r.id) }}" style="display:inline;margin-left:6px">
+              <input type="hidden" name="action" value="reject"/>
+              <button class="btn btn-danger">Reject</button>
+            </form>
+          </div>
+        </li>
+      {% endfor %}
+    </ul>
+    <div class="muted" style="font-size:12px;margin-top:8px">Tip: See full profiles in Connect.</div>
+  </div>
+</div>
+{% endblock %}

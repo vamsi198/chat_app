@@ -1,0 +1,204 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card" style="padding:0">
+  <!-- Header -->
+  <div style="display:flex; align-items:center; justify-content:space-between; padding:12px 16px; border-bottom:1px solid var(--border)">
+    <div class="inline">
+      <span class="avatar"></span>
+      <div>
+        <div style="font-weight:700">{{ peer.name }}</div>
+        <div class="muted" style="font-size:12px">{{ peer.email }}</div>
+      </div>
+    </div>
+    <a href="{{ url_for('index') }}" class="btn">Back</a>
+  </div>
+
+  <!-- Messages -->
+  <div id="messages" style="height:60vh; overflow:auto; padding:16px; background:#fafafa;"
+       data-room="{{ room }}" data-peer-id="{{ peer.id }}" data-self-id="{{ current_user.id }}">
+    {% for m in messages %}
+      {% set is_self = (m.sender_id == current_user.id) %}
+      {% if is_self %}
+        <div style="display:flex; margin-bottom:10px; justify-content:flex-end;">
+          <div style="max-width:70%; padding:10px 12px; border-radius:12px; border:1px solid var(--border); background:#e1effe;">
+      {% else %}
+        <div style="display:flex; margin-bottom:10px; justify-content:flex-start;">
+          <div style="max-width:70%; padding:10px 12px; border-radius:12px; border:1px solid var(--border); background:white;">
+      {% endif %}
+            {% if m.text %}
+              <div style="white-space:pre-wrap">{{ m.text }}</div>
+            {% endif %}
+            {% if m.media_path %}
+              <div class="space"></div>
+              {% if m.media_type == 'image' %}
+                <img src="{{ url_for('media', filename=m.media_path) }}" style="max-width:100%; border-radius:8px;"/>
+              {% else %}
+                <a href="{{ url_for('media', filename=m.media_path) }}" target="_blank">{{ m.media_path }}</a>
+              {% endif %}
+            {% endif %}
+            <div class="muted" style="font-size:11px; margin-top:6px">{{ m.created_at.strftime('%Y-%m-%d %H:%M') }}</div>
+          </div>
+        </div>
+    {% endfor %}
+  </div>
+
+  <!-- Composer -->
+  <div style="border-top:1px solid var(--border); padding:10px; display:flex; gap:8px; align-items:center;">
+    <form id="uploadForm" enctype="multipart/form-data" onsubmit="return false">
+      <input id="fileInput" type="file" style="display:none" name="file" />
+      <button id="attachBtn" class="btn" type="button">Attach</button>
+    </form>
+    <input id="msgInput" class="card" style="flex:1; padding:12px" placeholder="Type a message... (Enter to send)"/>
+    <button id="sendBtn" class="btn btn-primary" type="button">Send</button>
+  </div>
+</div>
+
+<script>
+  const messagesEl = document.getElementById("messages");
+  const room = messagesEl.dataset.room;
+  const peerId = Number(messagesEl.dataset.peerId);
+  const selfId = Number(messagesEl.dataset.selfId);
+
+  const socket = io();
+  const msgInput = document.getElementById("msgInput");
+  const sendBtn = document.getElementById("sendBtn");
+  const attachBtn = document.getElementById("attachBtn");
+  const fileInput = document.getElementById("fileInput");
+
+  function scrollBottom() {
+    messagesEl.scrollTop = messagesEl.scrollHeight;
+  }
+  scrollBottom();
+
+  socket.on("connect", () => {
+    socket.emit("join_chat", { room: room, peer_id: peerId });
+  });
+
+  socket.on("system", (data) => {
+    const div = document.createElement("div");
+    div.className = "muted";
+    div.style.textAlign = "center";
+    div.style.margin = "10px 0";
+    div.innerText = data.text;
+    messagesEl.appendChild(div);
+    scrollBottom();
+  });
+
+  socket.on("typing", (_data) => {});
+
+  socket.on("message", (m) => {
+    appendMessage(m, m.sender_id === selfId);
+  });
+
+  function mediaUrl(filename) {
+    return "{{ url_for('media', filename='__REPL__') }}".replace("__REPL__", filename);
+  }
+
+  function appendMessage(m, isSelf) {
+    const wrap = document.createElement("div");
+    wrap.style.display = "flex";
+    wrap.style.marginBottom = "10px";
+    wrap.style.justifyContent = isSelf ? "flex-end" : "flex-start";
+
+    const bubble = document.createElement("div");
+    bubble.style.maxWidth = "70%";
+    bubble.style.padding = "10px 12px";
+    bubble.style.borderRadius = "12px";
+    bubble.style.border = "1px solid var(--border)";
+    bubble.style.background = isSelf ? "#e1effe" : "white";
+
+    if (m.text) {
+      const t = document.createElement("div");
+      t.style.whiteSpace = "pre-wrap";
+      t.innerText = m.text;
+      bubble.appendChild(t);
+    }
+
+    if (m.media_path) {
+      const spacer = document.createElement("div");
+      spacer.className = "space";
+      bubble.appendChild(spacer);
+
+      if (m.media_type === "image") {
+        const img = document.createElement("img");
+        img.src = mediaUrl(m.media_path);
+        img.style.maxWidth = "100%";
+        img.style.borderRadius = "8px";
+        bubble.appendChild(img);
+      } else {
+        const a = document.createElement("a");
+        a.href = mediaUrl(m.media_path);
+        a.target = "_blank";
+        a.innerText = m.media_path;
+        bubble.appendChild(a);
+      }
+    }
+
+    const meta = document.createElement("div");
+    meta.className = "muted";
+    meta.style.fontSize = "11px";
+    meta.style.marginTop = "6px";
+    meta.innerText = new Date(m.created_at).toLocaleString();
+    bubble.appendChild(meta);
+
+    wrap.appendChild(bubble);
+    messagesEl.appendChild(wrap);
+    scrollBottom();
+  }
+
+  function sendText() {
+    const text = msgInput.value.trim();
+    if (!text) return;
+    socket.emit("send_message", { peer_id: peerId, text: text });
+    msgInput.value = "";
+  }
+
+  sendBtn.addEventListener("click", sendText);
+
+  msgInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      sendText();
+    }
+  });
+
+  attachBtn.addEventListener("click", () => fileInput.click());
+
+  fileInput.addEventListener("change", async () => {
+    if (!fileInput.files || fileInput.files.length === 0) {
+      alert("Please choose a file first.");
+      return;
+    }
+    const fd = new FormData();
+    // Append the first selected file under the exact key the server expects
+    fd.append("file", fileInput.files[0]);
+
+    try {
+      const res = await fetch("{{ url_for('upload_message_media', peer_id=peer.id) }}", {
+        method: "POST",
+        body: fd,
+        credentials: "same-origin" // include session cookie for @login_required
+      });
+      const data = await res.json();
+      if (!data.ok) {
+        alert(data.error || "Upload failed");
+        return;
+      }
+      socket.emit("send_message", {
+        peer_id: peerId,
+        text: "",
+        media_filename: data.filename,
+        media_type: data.media_type
+      });
+      fileInput.value = "";
+    } catch (err) {
+      alert("Upload error. Check the console/network tab.");
+      // optional: console.error(err);
+    }
+  });
+
+  window.addEventListener("beforeunload", () => {
+    socket.emit("leave_chat", { room: room });
+  });
+</script>
+{% endblock %}

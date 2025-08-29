@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card">
+  <h3>Connect</h3>
+  <ul class="list">
+    {% for u, status in users %}
+      <li>
+        <div class="inline">
+          <span class="avatar"></span>
+          <div>
+            <div style="font-weight:600">{{ u.name }}</div>
+            <div class="muted" style="font-size:12px">{{ u.email }}</div>
+          </div>
+        </div>
+        <div style="float:right">
+          {% if status == "connected" %}
+            <span class="pill">Connected</span>
+            <a class="btn" style="margin-left:8px" href="{{ url_for('chat', peer_id=u.id) }}">Message</a>
+          {% elif status == "outgoing" %}
+            <span class="pill">Requested</span>
+          {% elif status == "incoming" %}
+            <span class="pill">Requested you</span>
+          {% else %}
+            <form method="post" action="{{ url_for('send_request', uid=u.id) }}">
+              <button class="btn btn-primary">Connect</button>
+            </form>
+          {% endif %}
+        </div>
+      </li>
+    {% endfor %}
+  </ul>
+</div>
+{% endblock %}
