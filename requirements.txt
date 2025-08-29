@@ -1,2 +1,6 @@
 Flask
+Flask-SocketIO
 gunicorn
+eventlet
+Flask-Login
+Flask-SQLAlchemy
