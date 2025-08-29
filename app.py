@@ -1,3 +1,7 @@
+# ---- MUST BE FIRST: enable cooperative sockets/threads for WebSockets ----
+import eventlet
+eventlet.monkey_patch()  # required before importing Flask/SocketIO/sqlalchemy, etc. [web:30]
+
 import os
 import secrets
 from datetime import datetime
@@ -30,13 +34,20 @@ MAX_CONTENT_LENGTH_MB = 50
 app = Flask(__name__)
 app.config.update(
     SECRET_KEY=os.environ.get("SECRET_KEY", "dev-secret-" + secrets.token_hex(16)),
-    SQLALCHEMY_DATABASE_URI="sqlite:///" + str(BASE_DIR / "app.db"),
+    SQLALCHEMY_DATABASE_URI=os.environ.get("DATABASE_URL", "sqlite:///" + str(BASE_DIR / "app.db")),
     SQLALCHEMY_TRACK_MODIFICATIONS=False,
     UPLOAD_FOLDER=str(UPLOAD_DIR),
     MAX_CONTENT_LENGTH=MAX_CONTENT_LENGTH_MB * 1024 * 1024,
 )
 
-# Let Flask‑SocketIO auto-pick async mode; in production Gunicorn will use eventlet
+# SQLite + eventlet safety (no-op on Postgres). This reduces threading issues in greenlet envs. [web:30]
+app.config["SQLALCHEMY_ENGINE_OPTIONS"] = {
+    "connect_args": {"check_same_thread": False} if app.config["SQLALCHEMY_DATABASE_URI"].startswith("sqlite") else {},
+    "pool_pre_ping": True,
+    "pool_recycle": 280,
+}
+
+# Flask‑SocketIO; Gunicorn will use the eventlet worker in production. [web:30]
 socketio = SocketIO(app, cors_allowed_origins="*")
 
 db = SQLAlchemy(app)
@@ -428,15 +439,15 @@ def on_send_message(data):
     emit("message", payload, to=room)
 
 # -----------------------
-# App factory hook for migrations/first run
+# App startup: create tables
 # -----------------------
 with app.app_context():
-    # Safe to call on every start; creates tables if they do not exist
     db.create_all()
 
 # -----------------------
 # Local development entry point
 # -----------------------
 if __name__ == "__main__":
-    # For local dev: run a server. In production, Gunicorn will serve the app.
+    # In production, Render/Heroku runs:
+    #   gunicorn -k eventlet -w 1 app:app  (set in Start Command / Procfile). [web:30]
     socketio.run(app, host="0.0.0.0", port=int(os.environ.get("PORT", 5000)), debug=True)
